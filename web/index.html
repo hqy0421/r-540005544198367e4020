@@ -37,6 +37,20 @@
           <div id="corrections"></div>
         </div>
         <p id="node-help" class="hint">Select a part of the expression or its original strokes to review it.</p>
+        <div id="merge-box" class="merge-box" hidden aria-labelledby="merge-title">
+          <div class="merge-head">
+            <h3 id="merge-title">Two-teacher joint correction</h3>
+            <span id="merge-base" class="metadata"></span>
+          </div>
+          <p class="hint merge-hint">Two local corrections start from the same revision. The original entry adopts both together when their real strokes and structure do not conflict. A disagreement on the same original stroke rejects the whole pair and keeps the confirmed classroom draft.</p>
+          <div id="merge-rows"></div>
+          <div class="merge-actions">
+            <button id="merge-apply" class="primary" type="button">Adopt both corrections</button>
+            <span id="merge-note" class="merge-note" role="status" aria-live="polite"></span>
+          </div>
+          <div id="merge-conflict" class="merge-conflict" hidden></div>
+        </div>
+        <div id="correction-trail" class="correction-trail" hidden aria-labelledby="correction-trail-title"></div>
       </section>
     </div>
     <section id="comparison" hidden aria-labelledby="compare-title">

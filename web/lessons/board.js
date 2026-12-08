@@ -43,6 +43,10 @@ export class EvidenceView {
     id("evidence").hidden = true;
     this.board = null;
     this.card = null;
+    this.provRecords = [];
+    this.provLinks = null;
+    id("correction-links").hidden = true;
+    id("correction-links").replaceChildren();
   }
 
   load(board, card, packet, criterion) {
@@ -64,6 +68,7 @@ export class EvidenceView {
     ])];
     fillChoices(this.parts, known);
     fillChoices(this.list, packet.criteria.map(row => [row.id, row.label]), criterion);
+    this.renderProvenance(board);
     this.showMark();
   }
 
@@ -95,6 +100,7 @@ export class EvidenceView {
     const strokes = new Set(this.board.evidence[this.selected] ?? []);
     for (const path of this.raw.querySelectorAll("[data-stroke]")) {
       path.classList.toggle("active", strokes.has(path.dataset.stroke));
+      path.classList.remove("correction-active");
     }
     for (const item of this.tree.querySelectorAll("[data-node]")) {
       item.classList.toggle("active", this.selected === item.dataset.node);
@@ -103,6 +109,96 @@ export class EvidenceView {
     id("selected-evidence").textContent = result
       ? `${result.path} · ${strokes.size} matching pen strokes` : "Choose a visible expression part or stroke.";
     id("adopt-evidence").disabled = !result || this.form.elements.state.value === "unmarked";
+    this.markCorrectionLinks(this.selected, strokes);
+  }
+
+  // -- Correction provenance: classroom evidence points back to each fix --
+
+  correctionText(record) {
+    const roleNames = {sub: "subscript", sup: "superscript", base: "base"};
+    if (record.operation === "label") return `Correct ${record.before} to ${record.after}`;
+    if (record.operation === "swap") {
+      const before = record.before ?? {}, after = record.after ?? {};
+      return `Swap fraction roles (${before.top}/${before.bottom} → ${after.top}/${after.bottom})`;
+    }
+    if (record.operation === "move-script") {
+      return `Move ${roleNames[record.before] ?? record.before} to ${roleNames[record.after] ?? record.after}`;
+    }
+    return record.operation;
+  }
+
+  renderProvenance(board) {
+    const box = id("correction-links");
+    const provenance = board.provenance || null;
+    const records = provenance?.corrections?.length
+      ? provenance.corrections
+      : (board.board_corrections || board.corrections || []);
+    this.provRecords = records;
+    this.provLinks = provenance?.links || {by_node: {}, by_stroke: {}};
+    this.focusedCorrection = null;
+    box.replaceChildren();
+    if (!records.length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const title = element("h4", "Corrections behind this evidence", "correction-links-title");
+    title.id = "correction-links-title";
+    box.append(title);
+    box.append(element("p",
+      `The card keeps the confirmed draft at r${board.revision}. Each correction has its own identity and original strokes; locate one in the ink, or open it in the board revision entry.`,
+      "quiet correction-links-hint"));
+    const list = element("ul", undefined, "correction-link-list");
+    for (const record of records) {
+      const item = element("li", undefined, "correction-link-item");
+      const locate = action(`${record.actor || "Reviewer"} · ${this.correctionText(record)}`,
+        () => this.locateCorrection(record));
+      locate.className = "correction-locate";
+      locate.dataset.correctionId = record.id;
+      locate.setAttribute("aria-label", `Locate correction ${record.id.slice(0, 8)}: ${this.correctionText(record)}`);
+      const meta = element("p",
+        `${record.role_path || record.path || "Expression"} · strokes ${(record.strokes || []).join(", ") || "—"} · saved r${record.revision}`,
+        "quiet correction-link-meta");
+      const open = document.createElement("a");
+      open.className = "correction-open";
+      open.href = `/?board=${encodeURIComponent(board.id)}&correction=${encodeURIComponent(record.id)}`;
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.textContent = "Open this correction in board review ↗";
+      item.append(locate, meta, open);
+      list.append(item);
+    }
+    box.append(list);
+  }
+
+  relatedCorrectionIds(node, strokes) {
+    const ids = new Set(this.provLinks?.by_node?.[node] ?? []);
+    for (const stroke of strokes ?? []) {
+      for (const cid of this.provLinks?.by_stroke?.[stroke] ?? []) ids.add(cid);
+    }
+    return ids;
+  }
+
+  markCorrectionLinks(node, strokes) {
+    if (!this.provRecords?.length) return;
+    const related = this.relatedCorrectionIds(node, strokes);
+    for (const button of id("correction-links").querySelectorAll("[data-correction-id]")) {
+      button.classList.toggle("related", related.has(button.dataset.correctionId));
+    }
+  }
+
+  locateCorrection(record) {
+    this.focusedCorrection = record.id;
+    if (this.board.part_paths[record.node]) this.choose(record.node);
+    else this.choose("");
+    for (const path of this.raw.querySelectorAll("[data-stroke]")) {
+      path.classList.toggle("correction-active", (record.strokes || []).includes(path.dataset.stroke));
+    }
+    for (const button of id("correction-links").querySelectorAll("[data-correction-id]")) {
+      button.classList.toggle("focused", button.dataset.correctionId === record.id);
+    }
+    const detail = id("selected-evidence");
+    if (detail.textContent) detail.textContent += `  ·  correction ${record.id.slice(0, 8)}: ${this.correctionText(record)}`;
   }
 
   notePart(node) {

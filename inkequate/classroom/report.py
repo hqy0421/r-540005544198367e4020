@@ -1,4 +1,5 @@
 import csv
+import json
 from html import escape
 from io import StringIO
 
@@ -25,6 +26,10 @@ td,th { border-bottom: 1px solid #d9e1e4; padding: .25rem .55rem; vertical-align
 td p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ink-segment { fill: none; stroke: #283c4c; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 .ink-accent { stroke: #a15b1c; stroke-width: 3.2; }
+.correction-trail { margin: .6rem 0; }
+.correction-trail h3 { font-size: 1rem; margin-bottom: .3rem; }
+.correction-trail ul { margin: 0; padding-left: 1.2rem; }
+.correction-trail li { margin: .2rem 0; font-size: .92rem; overflow-wrap: anywhere; }
 aside { margin-block: 1rem; }
 @media print { :root { background: white; } body { padding: 0; } article { break-inside: avoid; } nav { display: none; } }
 """
@@ -58,6 +63,32 @@ def csv_report(lesson, revision):
 
 def placement(card):
     return f"Board: {escape(card['board']['title'])} · revision {card['board_revision']}"
+
+
+def correction_trail(corrections):
+    if not corrections:
+        return ""
+    items = []
+    for record in corrections:
+        actor = escape(record.get("actor") or "Reviewer")
+        strokes = escape(", ".join(record.get("strokes", [])) or "—")
+        before, after = record.get("before"), record.get("after")
+        if isinstance(before, (dict, list)):
+            before = json.dumps(before, ensure_ascii=False)
+        if isinstance(after, (dict, list)):
+            after = json.dumps(after, ensure_ascii=False)
+        change = ""
+        if before is not None or after is not None:
+            change = f" · {escape(str(before))} → {escape(str(after))}"
+        path = escape(record.get("role_path") or record.get("path") or "Expression")
+        items.append(
+            "<li><strong>{actor}</strong> · correction {cid} · revision {rev} · {op}"
+            " · {path}{change} · original strokes {strokes}</li>".format(
+                actor=actor, cid=escape(str(record.get("id", ""))[:12]),
+                rev=record.get("revision", "?"), op=escape(record.get("operation", "")),
+                path=path, change=change, strokes=strokes))
+    return ("<section class='correction-trail' aria-label='Correction trail'><h3>Correction trail"
+            "</h3><ul>" + "".join(items) + "</ul></section>")
 
 
 def mark_table(card, criteria, paths):
@@ -99,6 +130,7 @@ def board_card(card, criteria, position):
         render_ink(board["strokes"], strokes), "</figure>",
         "<figure><figcaption>Reviewed expression</figcaption>",
         render(board["tree"]), "</figure></div>",
+        correction_trail(board.get("corrections", [])),
         mark_table(card, criteria, paths), "</article>",
     ])
 

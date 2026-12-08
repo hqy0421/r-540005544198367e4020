@@ -24,6 +24,46 @@ for module in ("api", "board", "desk", "dom", "library", "matrix", "queue", "var
     ASSETS["/" + filename] = (filename, "text/javascript")
 
 
+BATCH_KEYS = ("corrections", "edits", "changes", "items")
+REVIEW_ROUTES = {"review", "review-pair", "review-batch", "review-two", "merge"}
+
+
+def extract_batch(edit):
+    """Return the corrections carried by the original revision entry.
+
+    The original single-edit shape (``node``/``operation`` at the top level)
+    is left for ``Reviews.revise``. Several pair spellings are accepted so the
+    joint entry is robust to how two teachers hand their corrections over.
+    """
+    for key in BATCH_KEYS:
+        value = edit.get(key)
+        if isinstance(value, list) and value:
+            return value
+    pair = edit.get("pair")
+    if isinstance(pair, list) and pair:
+        return pair
+    if isinstance(pair, dict):
+        if isinstance(pair.get("corrections"), list) and pair["corrections"]:
+            return pair["corrections"]
+        if isinstance(pair.get("first"), dict) and isinstance(pair.get("second"), dict):
+            return [pair["first"], pair["second"]]
+        specs = [value for value in pair.values() if isinstance(value, dict)]
+        if specs:
+            return specs
+    if isinstance(edit.get("first"), dict) and isinstance(edit.get("second"), dict):
+        return [edit["first"], edit["second"]]
+    return None
+
+
+def error_payload(exc):
+    payload = {"error": str(exc)}
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict):
+        for key, value in details.items():
+            payload.setdefault(key, value)
+    return payload
+
+
 def samples():
     records = json.loads((ROOT / "samples" / "boards.json").read_text(encoding="utf-8"))
     return {record["id"]: record for record in records}
@@ -78,7 +118,7 @@ def handler_for(reviews):
             except (BoardNotFound, LessonMissing) as exc:
                 self.reply(404, {"error": str(exc)})
             except Conflict as exc:
-                self.reply(409, {"error": str(exc)})
+                self.reply(409, error_payload(exc))
             except ValueError as exc:
                 self.reply(422, {"error": str(exc)})
 
@@ -98,16 +138,29 @@ def handler_for(reviews):
                     if not isinstance(first, str) or not isinstance(second, str):
                         raise ValueError("Choose two saved boards.")
                     self.reply(200, reviews.compare(first, second))
-                elif len(parts) == 4 and parts[:2] == ["api", "boards"] and parts[3] == "review":
+                elif len(parts) == 4 and parts[:2] == ["api", "boards"] and parts[3] in REVIEW_ROUTES:
                     edit = self.body()
-                    self.reply(200, reviews.revise(parts[2], edit.get("revision"), edit.get("node"),
-                                                   edit.get("operation"), edit.get("value")))
+                    batch = extract_batch(edit)
+                    if batch is not None:
+                        actors = edit.get("actors")
+                        if isinstance(actors, list):
+                            batch = [
+                                dict(item, actor=item.get("actor") or actors[index])
+                                if isinstance(item, dict) and index < len(actors)
+                                and isinstance(actors[index], str) else item
+                                for index, item in enumerate(batch)
+                            ]
+                        self.reply(200, reviews.revise_many(parts[2], edit.get("revision"), batch))
+                    else:
+                        self.reply(200, reviews.revise(parts[2], edit.get("revision"), edit.get("node"),
+                                                       edit.get("operation"), edit.get("value"),
+                                                       actor=edit.get("actor") or edit.get("teacher") or ""))
                 else:
                     self.reply(404, {"error": "Action not found."})
             except (BoardNotFound, LessonMissing) as exc:
                 self.reply(404, {"error": str(exc)})
             except Conflict as exc:
-                self.reply(409, {"error": str(exc)})
+                self.reply(409, error_payload(exc))
             except ValueError as exc:
                 self.reply(422, {"error": str(exc)})
 

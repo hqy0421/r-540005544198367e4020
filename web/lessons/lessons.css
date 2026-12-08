@@ -372,3 +372,81 @@ tr:last-child th {
   margin-top: .45rem;
   align-items: center;
 }
+
+/* -- Correction provenance: frozen classroom evidence -> real corrections -- */
+.correction-links {
+  margin-block: .7rem;
+  padding: .7rem .8rem;
+  border: 1px solid var(--line);
+  border-left: .18rem solid #6d3fb5;
+  border-radius: .4rem;
+  background: #f7f4fc;
+}
+#correction-links-title {
+  margin: 0 0 .3rem;
+  font-size: 1rem;
+  color: #43267a;
+}
+.correction-links-hint {
+  font-size: .85rem;
+  margin-bottom: .55rem;
+}
+.correction-link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .55rem;
+}
+.correction-link-item {
+  border: 1px solid var(--line);
+  border-radius: .38rem;
+  background: var(--paper);
+  padding: .55rem .65rem;
+}
+.correction-link-item.related {
+  border-color: #b79fe0;
+  box-shadow: inset .16rem 0 0 #6d3fb5;
+}
+.correction-link-item.focused {
+  border-color: #6d3fb5;
+  box-shadow: 0 0 0 .12rem rgba(109, 63, 181, .25);
+}
+.correction-locate {
+  width: 100%;
+  text-align: left;
+  min-height: 2.1rem;
+  border-color: #b79fe0;
+  background: #f3eefc;
+  color: #43267a;
+}
+.correction-locate:hover:not(:disabled) {
+  background: #e9dffb;
+}
+.correction-locate.related {
+  font-weight: 750;
+}
+.correction-locate.focused {
+  background: #6d3fb5;
+  border-color: #6d3fb5;
+  color: #fff;
+}
+.correction-link-meta {
+  margin: .35rem 0 .25rem;
+  font-size: .84rem;
+}
+.correction-open {
+  display: inline-block;
+  font-size: .88rem;
+  font-weight: 650;
+  text-underline-offset: .16rem;
+}
+.mark-ink.correction-active {
+  stroke: #6d3fb5;
+  stroke-width: 5.2;
+}
+@media (max-width: 43rem) {
+  .correction-links {
+    padding: .6rem .65rem;
+  }
+}

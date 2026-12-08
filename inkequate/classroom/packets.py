@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import json
 from uuid import uuid4
 
-from ..boards.review import Conflict
+from ..boards.review import Conflict, correction_index
 from ..expression.expr import walk
 from .criteria import (
     MAX_CARDS, MAX_PACKET_BYTES, checked_text, identity, mark_distribution, read_criteria,
@@ -97,7 +97,25 @@ class Lessons:
     def evidence(self, lesson, card_id):
         _, payload = self.bundle(lesson)
         card = self.find_card(payload, card_id)
-        return self.reviews.present(card["board_id"], card["board_revision"], card["board"])
+        # The card itself keeps the frozen, confirmed classroom draft at its
+        # attached revision. The live board ledger is only used to link that
+        # original evidence to corrections adopted afterwards from the same
+        # starting revision (for example a joint two-teacher merge).
+        board = self.reviews.present(card["board_id"], card["board_revision"], card["board"])
+        with closing(self.reviews.connect()) as connection:
+            live_revision, live_payload = self.reviews.load(connection, card["board_id"])
+        ledger = live_payload.get("corrections", [])
+        board["live_revision"] = live_revision
+        board["board_corrections"] = ledger
+        board["provenance"] = {
+            "card_revision": card["board_revision"],
+            "current_revision": live_revision,
+            "corrections": ledger,
+            "links": correction_index(ledger),
+            "descendant_ids": [record["id"] for record in ledger
+                               if record.get("base_revision") == card["board_revision"]],
+        }
+        return board
 
     def edit(self, key, edit):
         expected = edit.get("revision")
